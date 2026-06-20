@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>LoRa Rural</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f1f5f1;
+      min-height: 100vh;
+      padding-bottom: 32px;
+    }
+
+    header {
+      background: #2e7d32;
+      color: white;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    header h1 { font-size: 19px; flex: 1; }
+    .dot {
+      width: 11px; height: 11px;
+      border-radius: 50%;
+      background: #ef9a9a;
+      transition: background 0.4s;
+    }
+    .dot.on { background: #a5d6a7; box-shadow: 0 0 6px #a5d6a7; }
+
+    .container { padding: 14px 16px; max-width: 480px; margin: 0 auto; }
+
+    .btn-ble {
+      width: 100%;
+      padding: 13px;
+      background: #388e3c;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 16px;
+      transition: background 0.3s;
+    }
+    .btn-ble.desconectar { background: #c62828; }
+    .btn-ble:disabled { background: #a5d6a7; cursor: default; }
+
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.09);
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #7cb87f;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 12px;
+    }
+
+    .row { display: flex; gap: 10px; }
+    .field { margin-bottom: 10px; flex: 1; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: block;
+      font-size: 11px;
+      color: #999;
+      margin-bottom: 4px;
+    }
+    .field input,
+    .field select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 16px;
+      background: #fafafa;
+      color: #222;
+      transition: border-color 0.2s;
+      -webkit-appearance: none;
+    }
+    .field input:focus,
+    .field select:focus {
+      outline: none;
+      border-color: #2e7d32;
+      background: white;
+    }
+
+    .valor-wrap { position: relative; }
+    .valor-wrap input { padding-right: 52px; }
+    .unidad-badge {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 13px;
+      color: #888;
+      pointer-events: none;
+    }
+
+    .btn-enviar {
+      width: 100%;
+      padding: 16px;
+      background: #1565c0;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.3px;
+      transition: background 0.2s;
+    }
+    .btn-enviar:disabled { background: #90caf9; cursor: default; }
+    .btn-enviar:not(:disabled):active { background: #0d47a1; }
+
+    .status-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      display: none;
+      border-left: 4px solid transparent;
+    }
+    .status-box.ok  { background: #e8f5e9; border-color: #2e7d32; color: #1b5e20; display: block; }
+    .status-box.err { background: #ffebee; border-color: #c62828; color: #b71c1c; display: block; }
+    .status-box.inf { background: #e3f2fd; border-color: #1565c0; color: #0d47a1; display: block; }
+
+    .json-box {
+      margin-top: 10px;
+      padding: 8px 12px;
+      background: #f5f5f5;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 11px;
+      color: #777;
+      word-break: break-all;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="dot" id="dot"></div>
+  <h1>LoRa Rural</h1>
+  <span id="lblConexion" style="font-size:12px;opacity:0.8;">Desconectado</span>
+</header>
+
+<div class="container">
+
+  <button class="btn-ble" id="btnBle" onclick="toggleBLE()">
+    🔵 &nbsp;Conectar al Heltec
+  </button>
+
+  <!-- Productor -->
+  <div class="card">
+    <div class="card-title">Productor</div>
+    <div class="row">
+      <div class="field" style="max-width:110px;">
+        <label>ID Productor</label>
+        <input type="number" id="id_prod" value="1" min="0" max="255">
+      </div>
+      <div class="field">
+        <label>Lote</label>
+        <input type="number" id="lote" value="2026001">
+      </div>
+    </div>
+  </div>
+
+  <!-- Clasificación -->
+  <div class="card">
+    <div class="card-title">Clasificación</div>
+    <div class="field">
+      <label>Producto</label>
+      <select id="producto" onchange="actualizarEtapas()">
+        <option value="0">Yuca</option>
+        <option value="1">Maíz</option>
+        <option value="2">Cacao</option>
+        <option value="3">Ñame</option>
+        <option value="4">Café</option>
+        <option value="5">Aguacate</option>
+        <option value="6">Tilapia roja</option>
+        <option value="7">Bocachico</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Etapa</label>
+      <select id="etapa"></select>
+    </div>
+  </div>
+
+  <!-- Medición -->
+  <div class="card">
+    <div class="card-title">Medición</div>
+    <div class="field">
+      <label>Variable</label>
+      <select id="variable" onchange="actualizarUnidad()">
+        <option value="0" data-u="%">Humedad suelo</option>
+        <option value="1" data-u="%">Humedad relativa</option>
+        <option value="2" data-u="°C">Temperatura suelo</option>
+        <option value="3" data-u="°C">Temperatura ambiente</option>
+        <option value="4" data-u="°C">Temperatura agua</option>
+        <option value="5" data-u="">pH suelo</option>
+        <option value="6" data-u="">pH agua</option>
+        <option value="7" data-u="mS/cm">CE suelo</option>
+        <option value="8" data-u="mS/cm">CE agua</option>
+        <option value="9" data-u="mg/L">Oxígeno disuelto</option>
+        <option value="10" data-u="%">Humedad producto</option>
+        <option value="11" data-u="°C">Temperatura producto</option>
+        <option value="12" data-u="">pH producto</option>
+        <option value="13" data-u="kg">Peso producto</option>
+        <option value="14" data-u="kg">Peso alimento</option>
+        <option value="15" data-u="cm">Tamaño pez</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Valor</label>
+      <div class="valor-wrap">
+        <input type="number" id="valor" value="0" step="0.1">
+        <span class="unidad-badge" id="unidad">%</span>
+      </div>
+    </div>
+  </div>
+
+  <button class="btn-enviar" id="btnEnviar" onclick="enviar()" disabled>
+    📡 &nbsp;Enviar por LoRaWAN
+  </button>
+
+  <div class="status-box" id="statusBox"></div>
+  <div class="json-box" id="jsonBox"></div>
+
+</div>
+
+<script>
+const SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const RX  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+const ETAPAS = [
+  ["Siembra","Brotación","Tuberización","Cosecha"],
+  ["Siembra","Germinación","Des. vegetativo","Floración","Llenado grano","Maduración","Cosecha"],
+  ["Almácigo/Vivero","Trasplante","Establecimiento","Floración","Fructificación","Cosecha","Postcosecha"],
+  ["Siembra","Brotación","Des. vegetativo","Tuberización","Maduración","Cosecha"],
+  ["Almácigo","Trasplante","Des. vegetativo","Floración","Des. fruto","Maduración","Cosecha","Beneficio"],
+  ["Establecimiento","Des. vegetativo","Floración","Cuajado","Des. fruto","Maduración","Cosecha"],
+  ["Reproducción","Incubación","Alevinaje","Precría","Engorde","Cosecha"],
+  ["Reproducción/Desove","Larvicultura","Alevinaje","Levante","Engorde","Cosecha"]
+];
+
+let rxChar = null, device = null;
+
+function actualizarEtapas() {
+  const p = parseInt(document.getElementById('producto').value);
+  const sel = document.getElementById('etapa');
+  sel.innerHTML = '';
+  ETAPAS[p].forEach((e, i) => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = e;
+    sel.appendChild(o);
+  });
+}
+
+function actualizarUnidad() {
+  const sel = document.getElementById('variable');
+  const u = sel.options[sel.selectedIndex].dataset.u || '';
+  document.getElementById('unidad').textContent = u;
+}
+
+async function toggleBLE() {
+  if (device && device.gatt.connected) {
+    device.gatt.disconnect();
+  } else {
+    await conectar();
+  }
+}
+
+async function conectar() {
+  try {
+    setStatus('Buscando LoRa Rural...', 'inf');
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ name: 'LoRa Rural' }],
+      optionalServices: [SVC]
+    });
+    device.addEventListener('gattserverdisconnected', alDesconectar);
+    const server  = await device.gatt.connect();
+    const service = await server.getPrimaryService(SVC);
+    rxChar = await service.getCharacteristic(RX);
+    const txChar  = await service.getCharacteristic(TX);
+    await txChar.startNotifications();
+    txChar.addEventListener('characteristicvaluechanged', alNotificar);
+    alConectar();
+  } catch(e) {
+    setStatus('❌ ' + e.message, 'err');
+  }
+}
+
+function alConectar() {
+  document.getElementById('dot').classList.add('on');
+  document.getElementById('lblConexion').textContent = 'Conectado';
+  const btn = document.getElementById('btnBle');
+  btn.textContent = '🔴  Desconectar';
+  btn.classList.add('desconectar');
+  document.getElementById('btnEnviar').disabled = false;
+  setStatus('✅ Conectado a LoRa Rural', 'ok');
+}
+
+function alDesconectar() {
+  document.getElementById('dot').classList.remove('on');
+  document.getElementById('lblConexion').textContent = 'Desconectado';
+  const btn = document.getElementById('btnBle');
+  btn.textContent = '🔵  Conectar al Heltec';
+  btn.classList.remove('desconectar');
+  document.getElementById('btnEnviar').disabled = true;
+  rxChar = null;
+  setStatus('Desconectado', 'inf');
+}
+
+function alNotificar(e) {
+  const txt = new TextDecoder().decode(e.target.value);
+  const ok = txt.startsWith('OK');
+  setStatus(ok ? '✅ ' + txt : '❌ ' + txt, ok ? 'ok' : 'err');
+}
+
+async function enviar() {
+  if (!rxChar) return;
+  const json = {
+    id_prod:  parseInt(document.getElementById('id_prod').value),
+    lote:     parseInt(document.getElementById('lote').value),
+    producto: parseInt(document.getElementById('producto').value),
+    etapa:    parseInt(document.getElementById('etapa').value),
+    var:      parseInt(document.getElementById('variable').value),
+    val:      parseFloat(document.getElementById('valor').value)
+  };
+  const str = JSON.stringify(json);
+  const jb = document.getElementById('jsonBox');
+  jb.textContent = str;
+  jb.style.display = 'block';
+  try {
+    await rxChar.writeValueWithoutResponse(new TextEncoder().encode(str));
+    setStatus('📡 Enviando a TTN...', 'inf');
+  } catch(e) {
+    setStatus('❌ Error: ' + e.message, 'err');
+  }
+}
+
+function setStatus(msg, tipo) {
+  const el = document.getElementById('statusBox');
+  el.textContent = msg;
+  el.className = 'status-box ' + tipo;
+}
+
+// Init
+actualizarEtapas();
+actualizarUnidad();
+</script>
+</body>
+</html>
